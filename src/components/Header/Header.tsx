@@ -1,15 +1,26 @@
+import { Brain, Sparkles } from 'lucide-react'
+
 function Header() {
   return (
-    <header className="flex items-center justify-between border-b border-navy-400/20 bg-white px-8 py-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-navy-900">
-          HCP Pulse AI
-        </h1>
-        <p className="text-sm text-navy-600">Interaction Intelligence Workspace</p>
+    <header
+      className="sticky top-0 z-10 flex items-center justify-between px-8 py-4 shadow-sm"
+      style={{ backgroundImage: 'linear-gradient(90deg, #2563EB, #4F46E5)' }}
+    >
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25">
+          <Brain className="h-5 w-5" strokeWidth={2} />
+        </div>
+        <div>
+          <h1 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-white">
+            HCP Pulse AI
+            <Sparkles className="h-3.5 w-3.5 text-white/80" strokeWidth={2} />
+          </h1>
+          <p className="text-xs text-white/75">AI-powered HCP Interaction Intelligence</p>
+        </div>
       </div>
-      <div className="flex items-center gap-2 rounded-full border border-navy-400/20 bg-accent-soft px-3 py-1.5">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span className="text-xs font-medium text-navy-800">Agent Ready</span>
+      <div className="flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 backdrop-blur">
+        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+        <span className="text-xs font-medium text-white">Agent Ready</span>
       </div>
     </header>
   )

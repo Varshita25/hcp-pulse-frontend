@@ -25,6 +25,24 @@ export interface AgentMessageRequest {
   thread_id: string
 }
 
+export interface DetectedSignals {
+  positive_signals: string[]
+  objections: string[]
+  requests: string[]
+  competitor_mentions: string[]
+  unresolved_questions: string[]
+  overall_signal: string
+  confidence_score: number
+}
+
+export interface NextBestAction {
+  action: string
+  reason: string
+  suggested_timing: string
+  preparation_items: string[]
+  priority: string
+}
+
 export interface AgentMessageResponse {
   intent: string | null
   response: string | null
@@ -34,4 +52,14 @@ export interface AgentMessageResponse {
   requires_confirmation: boolean | null
   agent_events: AgentEvent[] | null
   interaction_id: number | null
+  detected_signals: DetectedSignals | null
+  next_best_action: NextBestAction | null
+  hcp_id: number | null
 }
+
+export interface ConfirmLogRequest {
+  hcp_id: number
+  interaction_draft: AgentInteractionDraft
+}
+
+export type ConfirmLogResponse = AgentMessageResponse

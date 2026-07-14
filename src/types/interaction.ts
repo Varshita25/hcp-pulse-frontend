@@ -1,6 +1,7 @@
 export type Sentiment = "positive" | "neutral" | "negative" | ""
 
 export interface InteractionDraft {
+  hcpId: number | null
   hcpName: string
   interactionType: string
   date: string

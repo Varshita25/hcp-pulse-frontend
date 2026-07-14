@@ -1,15 +1,19 @@
 import { createSlice } from "@reduxjs/toolkit"
 import type { PayloadAction } from "@reduxjs/toolkit"
-import type { AgentEvent } from "../../types/agent"
+import type { AgentEvent, DetectedSignals, NextBestAction } from "../../types/agent"
 
 interface AgentState {
   events: AgentEvent[]
   isRunning: boolean
+  detectedSignals: DetectedSignals | null
+  nextBestAction: NextBestAction | null
 }
 
 const initialAgentState: AgentState = {
   events: [],
   isRunning: false,
+  detectedSignals: null,
+  nextBestAction: null,
 }
 
 const agentSlice = createSlice({
@@ -26,9 +30,22 @@ const agentSlice = createSlice({
     agentRequestFailed: (state) => {
       state.isRunning = false
     },
+    detectedSignalsReceived: (state, action: PayloadAction<DetectedSignals | null>) => {
+      state.detectedSignals = action.payload
+    },
+    nextBestActionReceived: (state, action: PayloadAction<NextBestAction | null>) => {
+      state.nextBestAction = action.payload
+    },
+    agentStateReset: () => initialAgentState,
   },
 })
 
-export const { agentRequestStarted, agentEventsReceived, agentRequestFailed } =
-  agentSlice.actions
+export const {
+  agentRequestStarted,
+  agentEventsReceived,
+  agentRequestFailed,
+  detectedSignalsReceived,
+  nextBestActionReceived,
+  agentStateReset,
+} = agentSlice.actions
 export default agentSlice.reducer

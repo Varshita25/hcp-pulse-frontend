@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Send, Sparkles, UserRound } from 'lucide-react'
 import Card from '../Card'
+import Toast from '../Toast/Toast'
 import { AgentServiceError, sendAgentMessage } from '../../services/agentService'
 import type { AgentInteractionDraft, AgentMessageResponse } from '../../types/agent'
 import { useAppDispatch } from '../../app/hooks'
@@ -9,12 +11,14 @@ import {
   agentEventsReceived,
   agentRequestFailed,
   agentRequestStarted,
+  detectedSignalsReceived,
+  nextBestActionReceived,
 } from '../../features/agent/agentSlice'
 import type { InteractionDraft, Sentiment } from '../../types/interaction'
 
 interface Message {
   id: number
-  role: 'user' | 'agent' | 'error'
+  role: 'user' | 'agent' | 'error' | 'system'
   text: string
 }
 
@@ -55,6 +59,22 @@ function mapAgentDraftToReduxDraft(draft: AgentInteractionDraft): Partial<Intera
   return mapped
 }
 
+function AgentAvatar() {
+  return (
+    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-white">
+      <Sparkles className="h-3.5 w-3.5" strokeWidth={2.5} />
+    </div>
+  )
+}
+
+function UserAvatar() {
+  return (
+    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy-800 text-white">
+      <UserRound className="h-3.5 w-3.5" strokeWidth={2.5} />
+    </div>
+  )
+}
+
 function CopilotPanel() {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraftText] = useState('')
@@ -63,7 +83,30 @@ function CopilotPanel() {
   // agent can preserve state across follow-up messages. A browser
   // refresh remounts the component and starts a new conversation.
   const [threadId] = useState(() => crypto.randomUUID())
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
   const dispatch = useAppDispatch()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
+  }, [messages, isLoading])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) {
+        clearTimeout(toastTimeoutRef.current)
+      }
+    }
+  }, [])
+
+  function showToast(text: string) {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current)
+    }
+    setToastMessage(text)
+    toastTimeoutRef.current = setTimeout(() => setToastMessage(null), 4000)
+  }
 
   async function handleSend(event: FormEvent) {
     event.preventDefault()
@@ -78,18 +121,32 @@ function CopilotPanel() {
     try {
       const data = await sendAgentMessage(trimmed, threadId)
 
-      if (data.interaction_draft) {
-        const mapped = mapAgentDraftToReduxDraft(data.interaction_draft)
-        if (Object.keys(mapped).length > 0) {
-          dispatch(setDraft(mapped))
-        }
+      const mapped = data.interaction_draft ? mapAgentDraftToReduxDraft(data.interaction_draft) : {}
+      if (data.hcp_id != null) mapped.hcpId = data.hcp_id
+      const didUpdateRecord = Object.keys(mapped).length > 0
+      if (didUpdateRecord) {
+        dispatch(setDraft(mapped))
       }
 
       dispatch(agentEventsReceived(data.agent_events ?? []))
+      dispatch(detectedSignalsReceived(data.detected_signals ?? null))
+      dispatch(nextBestActionReceived(data.next_best_action ?? null))
+
+      const summary = buildFallbackSummary(data)
+      showToast(summary)
 
       setMessages((prev) => [
         ...prev,
-        { id: Date.now() + 1, role: 'agent', text: buildFallbackSummary(data) },
+        { id: Date.now() + 1, role: 'agent', text: summary },
+        ...(didUpdateRecord
+          ? [
+              {
+                id: Date.now() + 2,
+                role: 'system' as const,
+                text: 'Interaction record updated →',
+              },
+            ]
+          : []),
       ])
     } catch (err) {
       dispatch(agentRequestFailed())
@@ -104,56 +161,101 @@ function CopilotPanel() {
   }
 
   return (
-    <Card title="HCP Copilot" className="flex flex-col">
-      <div className="flex h-64 flex-col gap-3 overflow-y-auto rounded-lg border border-navy-400/15 bg-surface p-4">
-        {messages.length === 0 ? (
-          <p className="text-sm leading-relaxed text-navy-500">
-            Describe an HCP interaction naturally and the copilot will help you
-            capture the details, e.g. &ldquo;Met with Dr. Patel about the new
-            cardiology study, she was very interested and asked for
-            follow-up data.&rdquo;
-          </p>
-        ) : (
-          messages.map((message) => (
-            <div
-              key={message.id}
-              className={
-                message.role === 'user'
-                  ? 'ml-auto max-w-[85%] rounded-lg bg-accent-soft px-3 py-2 text-sm text-navy-900'
-                  : message.role === 'error'
-                    ? 'mr-auto max-w-[85%] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700'
-                    : 'mr-auto max-w-[85%] rounded-lg border border-navy-400/15 bg-white px-3 py-2 text-sm text-navy-900'
-              }
-            >
-              {message.text}
-            </div>
-          ))
-        )}
-        {isLoading && (
-          <div className="mr-auto max-w-[85%] rounded-lg border border-navy-400/15 bg-white px-3 py-2 text-sm text-navy-500">
-            Agent is analyzing...
-          </div>
-        )}
-      </div>
-
-      <form className="mt-4 flex gap-2" onSubmit={handleSend}>
-        <input
-          type="text"
-          placeholder="Describe the interaction..."
-          className="flex-1 rounded-lg border border-navy-400/30 bg-white px-3 py-2 text-sm text-navy-900 placeholder:text-navy-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-60"
-          value={draft}
-          onChange={(event) => setDraftText(event.target.value)}
-          disabled={isLoading}
-        />
-        <button
-          type="submit"
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isLoading || !draft.trim()}
+    <>
+      {toastMessage && (
+        <div className="pointer-events-none fixed bottom-6 right-6 z-50">
+          <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        </div>
+      )}
+      <Card
+        title={
+          <>
+            <Sparkles className="h-4 w-4 text-accent" strokeWidth={2.5} />
+            HCP Copilot
+          </>
+        }
+        className="flex flex-col"
+      >
+        <div
+          ref={scrollRef}
+          className="flex h-[420px] flex-col gap-3 overflow-y-auto rounded-xl border border-navy-400 bg-surface p-4"
         >
-          Send
-        </button>
-      </form>
-    </Card>
+          {messages.length === 0 ? (
+            <p className="text-sm leading-relaxed text-navy-500">
+              Describe an HCP interaction naturally and the copilot will help you
+              capture the details, e.g. &ldquo;Met with Dr. Patel about the new
+              cardiology study, she was very interested and asked for
+              follow-up data.&rdquo;
+            </p>
+          ) : (
+            messages.map((message) => {
+              if (message.role === 'system') {
+                return (
+                  <div key={message.id} className="my-1 flex justify-center">
+                    <span className="rounded-full bg-navy-400 px-3 py-1 text-xs font-medium text-navy-600">
+                      {message.text}
+                    </span>
+                  </div>
+                )
+              }
+
+              const isUser = message.role === 'user'
+              const isError = message.role === 'error'
+
+              return (
+                <div
+                  key={message.id}
+                  className={isUser ? 'flex items-end justify-end gap-2' : 'flex items-end gap-2'}
+                >
+                  {!isUser && <AgentAvatar />}
+                  <div
+                    className={
+                      isUser
+                        ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-accent px-3.5 py-2.5 text-sm leading-relaxed text-white shadow-sm'
+                        : isError
+                          ? 'max-w-[80%] rounded-2xl rounded-bl-sm border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm leading-relaxed text-red-700'
+                          : 'max-w-[80%] rounded-2xl rounded-bl-sm border border-navy-400 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-navy-900 shadow-sm'
+                    }
+                  >
+                    {message.text}
+                  </div>
+                  {isUser && <UserAvatar />}
+                </div>
+              )
+            })
+          )}
+          {isLoading && (
+            <div className="flex items-end gap-2">
+              <AgentAvatar />
+              <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-navy-400 bg-white px-3.5 py-2.5 shadow-sm">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy-500 [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy-500 [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-navy-500" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <form className="mt-4 flex gap-2" onSubmit={handleSend}>
+          <input
+            type="text"
+            placeholder="Describe the interaction..."
+            className="flex-1 rounded-lg border border-navy-400 bg-white px-3.5 py-2.5 text-sm text-navy-900 placeholder:text-navy-500 transition-shadow focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15 disabled:opacity-60"
+            value={draft}
+            onChange={(event) => setDraftText(event.target.value)}
+            disabled={isLoading}
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={isLoading || !draft.trim()}
+          >
+            <Send className="h-3.5 w-3.5" strokeWidth={2.5} />
+            Send
+          </button>
+        </form>
+      </Card>
+    </>
   )
 }
 

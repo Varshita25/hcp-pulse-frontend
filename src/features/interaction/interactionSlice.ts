@@ -3,6 +3,7 @@ import type { PayloadAction } from "@reduxjs/toolkit"
 import type { InteractionDraft } from "../../types/interaction"
 
 export const initialInteractionDraft: InteractionDraft = {
+  hcpId: null,
   hcpName: "",
   interactionType: "",
   date: "",
